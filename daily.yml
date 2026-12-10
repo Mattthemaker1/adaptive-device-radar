@@ -1,0 +1,58 @@
+name: Daily adaptive device scan
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 14 * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: adaptive-radar
+  cancel-in-progress: false
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Restore first-seen history
+        uses: actions/cache/restore@v4
+        with:
+          path: seen.json
+          key: radar-seen-${{ github.run_id }}
+          restore-keys: radar-seen-
+      - name: Run scan and optionally email
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          FETCHLAYER_API_KEY: ${{ secrets.FETCHLAYER_API_KEY }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          REPORT_TO: ${{ secrets.REPORT_TO }}
+        run: python radar.py
+      - name: Save first-seen history
+        uses: actions/cache/save@v4
+        with:
+          path: seen.json
+          key: radar-seen-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: adaptive-device-daily-report
+          path: |
+            report.html
+            report.json
+          retention-days: 30
+      - name: Prepare public dashboard
+        run: mkdir -p site && cp report.html site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment
